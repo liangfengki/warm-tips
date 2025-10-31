@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>温馨提示</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background-color: #ffffff;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        #app {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            z-index: 9999;
+        }
+
+        .card {
+            position: absolute;
+            width: 220px;
+            border-radius: 12px;
+            box-shadow: 0 16px 35px rgba(0, 0, 0, 0.2);
+            background: #fff;
+            border: 1px solid rgba(0, 0, 0, 0.08);
+            overflow: hidden;
+            opacity: 0;
+            transform-origin: center;
+            transition: transform 0.35s ease, opacity 0.35s ease, left 0.35s ease, top 0.35s ease;
+        }
+
+        .card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 12px;
+            background: rgba(255, 255, 255, 0.7);
+            user-select: none;
+        }
+
+        .window-controls {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .window-controls .control {
+            position: relative;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            border: 1px solid rgba(0, 0, 0, 0.08);
+            background: #ccc;
+            cursor: pointer;
+            outline: none;
+            padding: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .window-controls .control.close {
+            background: #ff5f57;
+            border-color: #e0443e;
+        }
+
+        .window-controls .control.minimize {
+            background: #febb2e;
+            border-color: #dea123;
+        }
+
+        .window-controls .control.maximize {
+            background: #28c840;
+            border-color: #1aab2c;
+        }
+
+        .card-title {
+            font-size: 13px;
+            font-weight: 600;
+            color: rgba(0, 0, 0, 0.55);
+            padding-left: 10px;
+            flex: 1;
+        }
+
+        .card-body {
+            padding: 16px;
+            font-size: 16px;
+            line-height: 1.4;
+            font-weight: 600;
+            color: rgba(0, 0, 0, 0.72);
+            text-align: center;
+            min-height: 80px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* 消失动画 */
+        @keyframes fadeOut {
+            0% {
+                opacity: 1;
+                transform: scale(1) rotate(var(--rotation));
+            }
+            100% {
+                opacity: 0;
+                transform: scale(0.8) rotate(var(--rotation)) translateY(-20px);
+            }
+        }
+
+        .card.fade-out {
+            animation: fadeOut 1s ease forwards;
+        }
+
+        /* 最终窗口样式 */
+        .final-card {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            width: 300px !important;
+            z-index: 10000;
+            box-shadow: 0 24px 50px rgba(0, 0, 0, 0.3);
+        }
+
+        @media (max-width: 768px) {
+            .card {
+                width: 180px;
+                border-radius: 10px;
+            }
+
+            .card-body {
+                padding: 14px;
+                font-size: 14px;
+            }
+
+            .card-title {
+                font-size: 12px;
+            }
+
+            .final-card {
+                width: 250px !important;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="app"></div>
+
+    <script>
+        const app = document.getElementById('app');
+        const messages = [
+            '保持好心情',
+            '多喝水哦',
+            '今天辛苦啦',
+            '早点休息',
+            '记得吃水果',
+            '加油，你可以的',
+            '祝你顺利',
+            '保持微笑呀',
+            '愿所有烦恼都消失',
+            '期待下一次见面',
+            '梦想总会实现',
+            '天气冷了，多穿衣服',
+            '记得给自己放松',
+            '每天都要元气满满',
+            '今天也要好好爱自己',
+            '适当休息一下'
+        ];
+
+        const colors = [
+            '#ffe0e3',
+            '#c7f0ff',
+            '#ffd8a8',
+            '#d9f2d9',
+            '#e5d7ff',
+            '#f9f7d9',
+            '#d2f0f8',
+            '#ffd4f5'
+        ];
+
+        // 全局状态
+        let activeCards = [];
+        let zIndexCursor = 1000;
+        let isMobile = window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 768;
+        const initialCardCount = isMobile ? 15 : 25; // 初始卡片数量
+        const spawnInterval = isMobile ? 150 : 100; // 生成间隔
+
+        // 工具函数
+        function randomFrom(array) {
+            return array[Math.floor(Math.random() * array.length)];
+        }
+
+        function applyTransform(card, rotation, scale = 1) {
+            card.style.transform = `rotate(${rotation}deg) scale(${scale})`;
+        }
+
+        // 创建普通卡片
+        function createCard() {
+            const card = document.createElement('div');
+            card.className = 'card';
+
+            // 设置随机颜色
+            const color = randomFrom(colors);
+            card.style.backgroundColor = color;
+
+            // 随机角度和位置
+            const angleRange = isMobile ? 6 : 10;
+            const angle = (Math.random() - 0.5) * angleRange;
+            const cardWidth = card.offsetWidth || (isMobile ? 180 : 220);
+            const cardHeight = card.offsetHeight || (isMobile ? 120 : 140);
+            
+            // 获取视口尺寸，允许部分超出屏幕
+            const viewportWidth = window.innerWidth;
+            const viewportHeight = window.innerHeight;
+            const left = Math.random() * (viewportWidth * 1.2) - (viewportWidth * 0.1);
+            const top = Math.random() * (viewportHeight * 1.2) - (viewportHeight * 0.1);
+
+            // 设置卡片样式
+            card.style.left = `${left}px`;
+            card.style.top = `${top}px`;
+            card.style.zIndex = ++zIndexCursor;
+
+            // 设置卡片内容
+            card.innerHTML = `
+                <div class="card-header">
+                    <div class="window-controls">
+                        <button class="control close" type="button" aria-label="关闭"></button>
+                        <button class="control minimize" type="button" aria-label="最小化"></button>
+                        <button class="control maximize" type="button" aria-label="最大化"></button>
+                    </div>
+                    <div class="card-title">温馨提示</div>
+                </div>
+                <div class="card-body">${randomFrom(messages)}</div>
+            `;
+
+            // 添加到DOM
+            app.appendChild(card);
+
+            // 存储卡片状态
+            card.dataset.rotation = angle;
+            card.dataset.createdAt = Date.now();
+            activeCards.push(card);
+
+            // 应用淡入动画
+            requestAnimationFrame(() => {
+                // 先设置初始状态
+                applyTransform(card, angle, 0.7);
+                card.style.opacity = '0';
+                
+                // 然后触发过渡动画
+                requestAnimationFrame(() => {
+                    applyTransform(card, angle, 1);
+                    card.style.opacity = '1';
+                });
+            });
+
+            // 添加点击事件
+            card.addEventListener('click', () => {
+                removeCard(card);
+            });
+
+            // 自动移除 - 10秒后消失
+            setTimeout(() => {
+                if (activeCards.includes(card)) {
+                    removeCard(card);
+                }
+            }, 10000); // 10秒后移除
+
+            return card;
+        }
+
+        // 创建最终卡片
+        function createFinalCard() {
+            const card = document.createElement('div');
+            card.className = 'card final-card';
+            card.style.backgroundColor = '#ffd8a8'; // 使用特殊颜色
+            card.style.transform = 'translate(-50%, -50%) scale(0.8)';
+            card.style.opacity = '0';
+            card.style.zIndex = 100000;
+
+            // 设置最终卡片内容（使用最后一条消息）
+            card.innerHTML = `
+                <div class="card-header">
+                    <div class="window-controls">
+                        <button class="control close" type="button" aria-label="关闭"></button>
+                        <button class="control minimize" type="button" aria-label="最小化"></button>
+                        <button class="control maximize" type="button" aria-label="最大化"></button>
+                    </div>
+                    <div class="card-title">最后提示</div>
+                </div>
+                <div class="card-body">${messages[messages.length - 1]}</div>
+            `;
+
+            app.appendChild(card);
+
+            // 淡入动画
+            setTimeout(() => {
+                card.style.transition = 'transform 0.5s ease, opacity 0.5s ease';
+                card.style.transform = 'translate(-50%, -50%) scale(1)';
+                card.style.opacity = '1';
+            }, 50);
+
+            // 添加点击事件
+            card.addEventListener('click', () => {
+                card.style.opacity = '0';
+                card.style.transform = 'translate(-50%, -50%) scale(0.8)';
+                setTimeout(() => {
+                    if (card.parentNode) {
+                        card.parentNode.removeChild(card);
+                    }
+                }, 350);
+            });
+
+            return card;
+        }
+
+        // 移除卡片的动画函数
+        function removeCard(card) {
+            if (!card || card.classList.contains('fade-out')) return;
+            
+            const index = activeCards.indexOf(card);
+            if (index > -1) {
+                activeCards.splice(index, 1);
+            }
+
+            // 设置旋转角度CSS变量
+            card.style.setProperty('--rotation', `${card.dataset.rotation}deg`);
+            
+            // 添加消失动画
+            card.classList.add('fade-out');
+            
+            // 动画完成后移除元素
+            setTimeout(() => {
+                if (card.parentNode) {
+                    card.parentNode.removeChild(card);
+                }
+            }, 1000);
+        }
+
+        // 初始化函数
+        function init() {
+            // 初始生成一批卡片
+            for (let i = 0; i < initialCardCount; i++) {
+                setTimeout(createCard, i * spawnInterval);
+            }
+
+            // 设置定时器持续生成卡片
+            const spawnTimer = setInterval(() => {
+                createCard();
+            }, spawnInterval);
+
+            // 10秒后停止生成并显示最终卡片
+            setTimeout(() => {
+                clearInterval(spawnTimer);
+                
+                // 让所有剩余卡片慢慢消失
+                const remainingCards = [...activeCards];
+                remainingCards.forEach((card, index) => {
+                    setTimeout(() => {
+                        removeCard(card);
+                    }, index * 50); // 每个卡片间隔50ms消失
+                });
+
+                // 所有卡片消失后显示最终卡片
+                setTimeout(() => {
+                    createFinalCard();
+                }, remainingCards.length * 50 + 1000);
+            }, 10000);
+
+            // 监听窗口大小变化
+            window.addEventListener('resize', () => {
+                isMobile = window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 768;
+            });
+
+            // ESC键关闭所有卡片
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    clearInterval(spawnTimer);
+                    activeCards.forEach((card, index) => {
+                        setTimeout(() => {
+                            removeCard(card);
+                        }, index * 30);
+                    });
+                }
+            });
+        }
+
+        // 启动应用
+        window.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
